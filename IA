@@ -1,0 +1,97 @@
+#Aprendizaje_Supervisado
+#06-06-2026
+import pandas as pd
+import numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier, plot_tree
+from sklearn.metrics import accuracy_score, classification_report
+import matplotlib.pyplot as plt
+
+
+# PUNTO 1: IDENTIFICACIÓN Y CREACIÓN DEL DATASET (Basado en trabajo anterior A*)
+
+# Tomamos las estaciones del algoritmo de búsqueda anterior para simular
+# un histórico de 300 despachos de buses en esos mismos tramos.
+
+np.random.seed(42)
+n_muestras = 300
+
+# Listado oficial de estaciones del script de búsqueda A*
+estaciones_sistema = [
+    'Portal_Norte', 'Calle_100', 'Calle_72', 'Profamilia',
+    'Calle_26', 'Portal_Americas', 'Ricaurte', 'Portal_Suba', 'Heroes'
+]
+
+data = {
+    # El tramo se selecciona aleatoriamente de la base de conocimiento previa
+    'Estacion_Origen': np.random.choice(estaciones_sistema, size=n_muestras),
+    # Variable 1: 1 si el despacho coincide con Hora Pico de Bogotá, 0 si es Valle
+    'Hora_Pico_Bogota': np.random.choice([0, 1], size=n_muestras, p=[0.4, 0.6]),
+    # Variable 2: 1 si hay un aguacero en la capital, 0 si el clima es seco
+    'Aguacero_Bogotano': np.random.choice([0, 1], size=n_muestras, p=[0.7, 0.3]),
+    # Variable 3: Bloqueos en las troncales de la red (ej: protestas o fallas mecánicas)
+    'Bloqueo_Troncal': np.random.choice([0, 1], size=n_muestras, p=[0.88, 0.12]),
+}
+
+df = pd.DataFrame(data)
+
+# REGLA LÓGICA DE SUPERVISIÓN:
+# Evaluamos el impacto en el tiempo de viaje definido originalmente en la  RED_TRANSPORTE.
+# Si hay bloqueo, hora pico o lluvia torrencial, la probabilidad de trancón (1) aumenta.
+score_retraso = (
+    (df['Hora_Pico_Bogota'] * 0.35) +
+    (df['Aguacero_Bogotano'] * 0.25) +
+    (df['Bloqueo_Troncal'] * 0.50) +
+    np.random.normal(0, 0.07, n_muestras)
+)
+
+# Creamos nuestra etiqueta/target supervisada: 1 = Retrasado (Trancón), 0 = A tiempo
+df['Retraso_Critico'] = np.where(score_retraso > 0.5, 1, 0)
+
+print("--- MUESTRA DEL DATASET GENERADO (Basado en Red TransMilenio A*) ---")
+print(df[['Estacion_Origen', 'Hora_Pico_Bogota', 'Aguacero_Bogotano', 'Bloqueo_Troncal', 'Retraso_Critico']].head())
+print("\n" + "="*70 + "\n")
+
+
+
+# PUNTO 2: DESARROLLO DEL MODELO DE APRENDIZAJE SUPERVISADO
+
+
+# 1. Selección de características predictoras (X) y etiqueta objetivo (y)
+
+X = df[['Hora_Pico_Bogota', 'Aguacero_Bogotano', 'Bloqueo_Troncal']]
+y = df['Retraso_Critico']
+
+# 2. Partición de datos para validación del componente desarrollado (80% Train, 20% Test)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+# 3. Construcción del Árbol de Decisión (max_depth=3)
+modelo_supervisado = DecisionTreeClassifier(max_depth=3, random_state=42)
+modelo_supervisado.fit(X_train, y_train)
+
+# 4. Predicción con el conjunto de pruebas
+y_pred = modelo_supervisado.predict(X_test)
+
+
+
+# DOCUMENTACIÓN DE PRUEBAS Y RESULTADOS (Para el reporte en PDF)
+
+print("--- COMPONENTE DE EVALUACIÓN DEL MODELO ---")
+exactitud = accuracy_score(y_test, y_pred)
+print(f"Exactitud Final de la Predicción (Accuracy): {exactitud * 100:.2f}%\n")
+
+print("Reporte Estadístico del Clasificador:")
+print(classification_report(y_test, y_pred, target_names=['Flujo Normal (A tiempo)', 'Alerta de Retraso']))
+
+# 5. Renderizado del Árbol de Decisión para sustentación gráfica
+plt.figure(figsize=(12, 6))
+plot_tree(
+    modelo_supervisado,
+    feature_names=X.columns,
+    class_names=['A tiempo', 'Retrasado'],
+    filled=True,
+    rounded=True,
+    fontsize=9
+)
+plt.title("Estructura del Árbol de Decisión Supervisado para la Red TransMilenio")
+plt.show()
